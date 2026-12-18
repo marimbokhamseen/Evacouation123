@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة مشرف السلامة والطوارئ | حصر الناجين والإخلاء</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QRCode.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Google Font: Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Print styles for QR Card */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #qr-print-area, #qr-print-area * {
+                visibility: visible;
+            }
+            #qr-print-area {
+                position: fixed;
+                left: 50%;
+                top: 50%;
+                transform: translate(-50%, -50%);
+                width: 340px;
+                box-shadow: none !important;
+                border: 2px solid #0f172a !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800 antialiased">
+
+    <!-- ========================================== -->
+    <!-- PIN LOGIN SCREEN                           -->
+    <!-- ========================================== -->
+    <section id="login-screen" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-md w-full p-8 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-red-600 text-white flex items-center justify-center mx-auto mb-5 shadow-lg shadow-red-600/30">
+                <i data-lucide="shield-alert" class="w-9 h-9"></i>
+            </div>
+            <h1 class="text-2xl font-black text-slate-900">لوحة مشرف السلامة</h1>
+            <p class="text-sm font-semibold text-slate-500 mt-1 mb-6">مخصصة لمتابعة حصر الناجين والإخلاء المباشر</p>
+
+            <form id="pin-form" class="space-y-4">
+                <div>
+                    <label for="pin-input" class="block text-xs font-bold text-slate-600 mb-2">أدخل الرقم السري للمشرف (الافتراضي: 1234)</label>
+                    <input
+                        type="password"
+                        id="pin-input"
+                        inputmode="numeric"
+                        maxlength="8"
+                        placeholder="••••"
+                        dir="ltr"
+                        required
+                        class="w-full px-4 py-4 rounded-2xl border-2 border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 text-center text-2xl font-mono font-black tracking-widest transition"
+                    >
+                    <p id="pin-error" class="hidden text-xs font-bold text-red-600 mt-2">الرقم السري غير صحيح. جرب 1234.</p>
+                </div>
+                <button
+                    type="submit"
+                    class="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-2xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                    <i data-lucide="log-in" class="w-5 h-5"></i>
+                    <span>تسجيل الدخول للوحة</span>
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- MAIN DASHBOARD (Hidden until PIN verified) -->
+    <!-- ========================================== -->
+    <div id="dashboard-app" class="hidden min-h-screen flex flex-col">
+
+        <!-- Top Header -->
+        <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col md:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-red-600 flex items-center justify-center shadow-lg shadow-red-600/30">
+                            <i data-lucide="shield-alert" class="w-6 h-6 text-white"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg sm:text-xl font-black leading-tight">لوحة مشرف السلامة والطوارئ</h1>
+                            <p class="text-xs text-slate-400">متابعة حصر الناجين والإخلاء في المستشفى لحظياً</p>
+                        </div>
+                    </div>
+                    <button id="logout-btn-mobile" class="md:hidden px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-red-300 border border-red-500/30">
+                        خروج
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
+                    <span id="conn-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="conn-text">جاري الاتصال...</span>
+                    </span>
+                    <button id="export-csv-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>تصدير CSV</span>
+                    </button>
+                    <button id="open-reset-modal-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-600 hover:bg-amber-500 text-white transition cursor-pointer">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        <span>تصفير الحالات</span>
+                    </button>
+                    <button id="logout-btn-desktop" class="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-slate-800 hover:bg-red-600/20 text-red-300 border border-slate-700 transition cursor-pointer">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                        <span>خروج</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+            <!-- KPI Cards -->
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Total -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-extrabold text-slate-500">إجمالي المسجلين</p>
+                        <p id="kpi-total" class="text-3xl font-black text-slate-900 mt-1">0</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <i data-lucide="users" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <!-- Safe -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border-2 border-emerald-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-extrabold text-emerald-700">بصحة جيدة (آمن)</p>
+                        <p id="kpi-safe" class="text-3xl font-black text-emerald-600 mt-1">0</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <!-- Help -->
+                <div id="kpi-help-card" class="bg-white rounded-2xl p-5 shadow-sm border-2 border-red-200 flex items-center justify-between transition">
+                    <div>
+                        <p class="text-xs font-extrabold text-red-700">يحتاجون للمساعدة</p>
+                        <p id="kpi-help" class="text-3xl font-black text-red-600 mt-1">0</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center">
+                        <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <!-- Pending -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border-2 border-amber-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-extrabold text-amber-700">لم يسجلوا بعد</p>
+                        <p id="kpi-pending" class="text-3xl font-black text-amber-600 mt-1">0</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center">
+                        <i data-lucide="clock" class="w-6 h-6"></i>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Evacuation Progress Bar -->
+            <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-2.5">
+                    <span class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
+                        نسبة اكتمال الإخلاء (تم التحقق منهم)
+                    </span>
+                    <span id="progress-label" class="text-sm font-black text-emerald-700">0%</span>
+                </div>
+                <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                    <div id="progress-bar" class="h-full bg-gradient-to-l from-emerald-500 to-emerald-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </section>
+
+            <!-- Add New Person & QR Base URL Section -->
+            <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-4">
+                    <div>
+                        <h2 class="text-base font-black text-slate-900 flex items-center gap-2">
+                            <i data-lucide="user-plus" class="w-5 h-5 text-slate-700"></i>
+                            إضافة شخص جديد وتوليد كود QR
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">أضف أسماء الموظفين أو المرضى ليتم حفظهم مباشرة في قاعدة البيانات وتوليد بطاقة QR لكل شخص.</p>
+                    </div>
+                </div>
+
+                <form id="add-person-form" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div class="md:col-span-4">
+                        <label for="new-person-name" class="block text-xs font-extrabold text-slate-700 mb-1">الاسم الكامل <span class="text-red-500">*</span></label>
+                        <input type="text" id="new-person-name" required placeholder="مثال: د. أحمد محمد العلي" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 text-sm font-bold">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label for="new-person-code" class="block text-xs font-extrabold text-slate-700 mb-1">الكود (اتركه فارغاً للتوليد التلقائي)</label>
+                        <input type="text" id="new-person-code" placeholder="EMP-101" dir="ltr" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 text-sm font-mono font-bold uppercase text-center">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label for="individual-base-url" class="block text-xs font-extrabold text-slate-700 mb-1">رابط واجهة الأفراد (لـ QR)</label>
+                        <input type="url" id="individual-base-url" placeholder="https://example.com/" dir="ltr" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 text-xs font-mono">
+                    </div>
+                    <div class="md:col-span-2">
+                        <button type="submit" class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span>إضافة وحفظ</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Live Results Table Section -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <!-- Controls Bar -->
+                <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+                    <!-- Search -->
+                    <div class="relative flex-grow max-w-md">
+                        <input type="text" id="search-input" placeholder="ابحث بالاسم أو الكود..." class="w-full pr-10 pl-4 py-2.5 rounded-xl border border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 text-sm font-bold">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2"></i>
+                    </div>
+
+                    <!-- Filter Buttons -->
+                    <div class="flex flex-wrap gap-2">
+                        <button data-filter="all" class="filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-slate-900 text-white cursor-pointer">
+                            الكل (<span id="count-all">0</span>)
+                        </button>
+                        <button data-filter="help" class="filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer">
+                            أحتاج مساعدة (<span id="count-help">0</span>)
+                        </button>
+                        <button data-filter="safe" class="filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer">
+                            بصحة جيدة (<span id="count-safe">0</span>)
+                        </button>
+                        <button data-filter="pending" class="filter-btn px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 cursor-pointer">
+                            لم يسجل بعد (<span id="count-pending">0</span>)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Responsive Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-600">
+                                <th class="py-3.5 px-4">الكود</th>
+                                <th class="py-3.5 px-4">الاسم</th>
+                                <th class="py-3.5 px-4">الحالة</th>
+                                <th class="py-3.5 px-4">الموقع / الملاحظة</th>
+                                <th class="py-3.5 px-4">وقت التحديث</th>
+                                <th class="py-3.5 px-4 text-center">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="records-tbody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Rows injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State -->
+                <div id="empty-table-state" class="hidden py-14 text-center text-slate-400">
+                    <i data-lucide="inbox" class="w-12 h-12 mx-auto mb-3 opacity-60"></i>
+                    <p class="font-bold text-slate-600">لا توجد سجلات مطابقة حالياً</p>
+                    <p class="text-xs mt-1">أضف أشخاصاً من الأعلى أو انتظر إرسال الحالات من واجهة الأفراد.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- QR CODE MODAL (Printable & Downloadable)   -->
+    <!-- ========================================== -->
+    <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center no-print">
+                <h3 class="font-black text-slate-900 text-base">بطاقة QR الخاصة</h3>
+                <button id="close-qr-modal" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 flex flex-col items-center">
+                <!-- Printable Card Area -->
+                <div id="qr-print-area" class="w-full bg-white border-2 border-slate-900 rounded-2xl p-5 text-center space-y-3">
+                    <div class="flex items-center justify-center gap-2 text-red-600 font-black text-sm">
+                        <i data-lucide="shield-alert" class="w-5 h-5"></i>
+                        <span>بطاقة الطوارئ والإخلاء</span>
+                    </div>
+                    <div class="border-t border-b border-slate-200 py-2">
+                        <p id="qr-modal-name" class="font-black text-lg text-slate-900">-</p>
+                        <p id="qr-modal-code" class="font-mono font-black text-sm text-slate-600 tracking-wider mt-0.5" dir="ltr">-</p>
+                    </div>
+                    <div id="qrcode-container" class="flex justify-center py-2"></div>
+                    <p class="text-[11px] font-bold text-slate-500 leading-snug">امسح الكود بجوالك للإبلاغ عن حالتك فوراً أثناء الطوارئ</p>
+                </div>
+
+                <!-- Target URL Preview -->
+                <p id="qr-modal-url" class="text-[10px] font-mono text-slate-400 break-all text-center mt-3 no-print" dir="ltr"></p>
+
+                <!-- Modal Buttons -->
+                <div class="grid grid-cols-2 gap-3 w-full mt-5 no-print">
+                    <button id="print-qr-btn" class="py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>طباعة البطاقة</span>
+                    </button>
+                    <button id="download-qr-btn" class="py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>تحميل الصورة</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- RESET CONFIRMATION MODAL (No confirm())    -->
+    <!-- ========================================== -->
+    <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 text-center space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+                <i data-lucide="rotate-ccw" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-xl font-black text-slate-900">تصفير جميع الحالات؟</h3>
+            <p class="text-sm font-semibold text-slate-600">
+                سيتم إعادة حالة جميع الأشخاص إلى <strong>"لم يسجل بعد"</strong> وحذف الملاحظات للبدء بتجربة إخلاء جديدة (مع بقاء الأسماء والأكواد محفوظة).
+            </p>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button id="cancel-reset-btn" class="py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-sm rounded-xl cursor-pointer">إلغاء</button>
+                <button id="confirm-reset-btn" class="py-3 bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm rounded-xl cursor-pointer">نعم، صفّر الحالات</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 left-5 z-50 space-y-2 no-print"></div>
+
+    <!-- Firebase SDK & Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Environment Variables
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const DEFAULT_PIN = '1234';
+        const AUTH_KEY = 'supervisor_dashboard_pin_ok';
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeSnapshot = null;
+
+        // App State
+        let records = [];
+        let currentFilter = 'all';
+        let searchQuery = '';
+
+        // DOM Elements
+        const loginScreen = document.getElementById('login-screen');
+        const dashboardApp = document.getElementById('dashboard-app');
+        const pinForm = document.getElementById('pin-form');
+        const pinInput = document.getElementById('pin-input');
+        const pinError = document.getElementById('pin-error');
+        const individualBaseUrlInput = document.getElementById('individual-base-url');
+
+        // Default base URL for QR links
+        individualBaseUrlInput.value = `${window.location.origin}${window.location.pathname}`;
+
+        // Toast Helper (No alert())
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                warning: 'bg-amber-600 text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `px-4 py-3 rounded-xl shadow-lg text-xs font-extrabold flex items-center gap-2 transition-all ${colors[type] || colors.success}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.remove();
+            }, 3200);
+        }
+
+        // PIN Login Handling
+        function unlockDashboard() {
+            loginScreen.classList.add('hidden');
+            dashboardApp.classList.remove('hidden');
+            lucide.createIcons();
+            initFirebase();
+        }
+
+        if (sessionStorage.getItem(AUTH_KEY) === 'true') {
+            unlockDashboard();
+        }
+
+        pinForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (pinInput.value.trim() === DEFAULT_PIN) {
+                sessionStorage.setItem(AUTH_KEY, 'true');
+                pinError.classList.add('hidden');
+                unlockDashboard();
+                showToast('مرحباً بك في لوحة مشرف السلامة', 'success');
+            } else {
+                pinError.classList.remove('hidden');
+            }
+        });
+
+        function logout() {
+            sessionStorage.removeItem(AUTH_KEY);
+            if (unsubscribeSnapshot) unsubscribeSnapshot();
+            dashboardApp.classList.add('hidden');
+            loginScreen.classList.remove('hidden');
+            pinInput.value = '';
+        }
+
+        document.getElementById('logout-btn-mobile').addEventListener('click', logout);
+        document.getElementById('logout-btn-desktop').addEventListener('click', logout);
+
+        // Initialize Firebase & Authenticate FIRST (Mandatory Rule 3)
+        async function initFirebase() {
+            if (db && currentUser) {
+                subscribeToRecords();
+                return;
+            }
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    document.getElementById('conn-text').textContent = 'وضع معاينة محلي';
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                document.getElementById('conn-text').textContent = 'مزامنة لحظية فعّالة';
+                subscribeToRecords();
+            } catch (error) {
+                console.error('Firebase init error:', error);
+                document.getElementById('conn-text').textContent = 'خطأ في الاتصال';
+                showToast('تعذر الاتصال بقاعدة البيانات', 'error');
+            }
+        }
+
+        // Realtime Listener (Mandatory Rule 1 & Rule 2: Simple collection query, sort in JS)
+        function subscribeToRecords() {
+            if (!db || !currentUser) return;
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'evacuation_records');
+
+            if (unsubscribeSnapshot) unsubscribeSnapshot();
+
+            unsubscribeSnapshot = onSnapshot(
+                colRef,
+                (snapshot) => {
+                    records = [];
+                    snapshot.forEach((docSnap) => {
+                        const data = docSnap.data();
+                        records.push({
+                            id: docSnap.id,
+                            name: data.name || 'غير مسمى',
+                            status: data.status || 'pending', // 'help' | 'safe' | 'pending'
+                            note: data.note || '',
+                            updatedAt: data.updatedAt || ''
+                        });
+                    });
+                    renderDashboard();
+                },
+                (error) => {
+                    console.error('Firestore onSnapshot error:', error);
+                    showToast('تعذر تحديث البيانات لحظياً', 'error');
+                }
+            );
+        }
+
+        // Format ISO time nicely in Arabic
+        function formatTime(iso) {
+            if (!iso) return '—';
+            try {
+                const d = new Date(iso);
+                return d.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+            } catch {
+                return '—';
+            }
+        }
+
+        // Render KPI Cards, Progress Bar, and Sorted Table
+        function renderDashboard() {
+            const total = records.length;
+            const safeCount = records.filter(r => r.status === 'safe').length;
+            const helpCount = records.filter(r => r.status === 'help').length;
+            const pendingCount = records.filter(r => r.status !== 'safe' && r.status !== 'help').length;
+
+            // Update KPIs
+            document.getElementById('kpi-total').textContent = total;
+            document.getElementById('kpi-safe').textContent = safeCount;
+            document.getElementById('kpi-help').textContent = helpCount;
+            document.getElementById('kpi-pending').textContent = pendingCount;
+
+            // Pulse red card if helpCount > 0
+            const helpCard = document.getElementById('kpi-help-card');
+            if (helpCount > 0) {
+                helpCard.classList.add('bg-red-50', 'border-red-500', 'animate-pulse');
+            } else {
+                helpCard.classList.remove('bg-red-50', 'border-red-500', 'animate-pulse');
+            }
+
+            // Update Filter Counts
+            document.getElementById('count-all').textContent = total;
+            document.getElementById('count-help').textContent = helpCount;
+            document.getElementById('count-safe').textContent = safeCount;
+            document.getElementById('count-pending').textContent = pendingCount;
+
+            // Update Progress Bar (percentage checked in)
+            const checkedIn = safeCount + helpCount;
+            const pct = total > 0 ? Math.round((checkedIn / total) * 100) : 0;
+            document.getElementById('progress-label').textContent = `${pct}% (${checkedIn} من ${total})`;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+
+            // Filter records
+            let filtered = records.filter(r => {
+                const matchesFilter =
+                    currentFilter === 'all' ||
+                    (currentFilter === 'pending' && r.status !== 'safe' && r.status !== 'help') ||
+                    r.status === currentFilter;
+
+                const q = searchQuery.toLowerCase();
+                const matchesSearch =
+                    !q ||
+                    r.id.toLowerCase().includes(q) ||
+                    r.name.toLowerCase().includes(q) ||
+                    r.note.toLowerCase().includes(q);
+
+                return matchesFilter && matchesSearch;
+            });
+
+            // Sort priority: help (0) -> pending (1) -> safe (2), then latest updatedAt
+            const priority = { help: 0, pending: 1, safe: 2 };
+            filtered.sort((a, b) => {
+                const pa = priority[a.status] ?? 1;
+                const pb = priority[b.status] ?? 1;
+                if (pa !== pb) return pa - pb;
+                return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+            });
+
+            const tbody = document.getElementById('records-tbody');
+            const emptyState = document.getElementById('empty-table-state');
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            filtered.forEach(person => {
+                const tr = document.createElement('tr');
+                let rowClass = 'hover:bg-slate-50 transition';
+                let badgeHtml = '';
+
+                if (person.status === 'help') {
+                    rowClass = 'bg-red-50/70 hover:bg-red-50 transition';
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-red-600 text-white animate-pulse">
+                        <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> أحتاج للمساعدة
+                    </span>`;
+                } else if (person.status === 'safe') {
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
+                        <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> بصحة جيدة
+                    </span>`;
+                } else {
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                        <i data-lucide="clock" class="w-3.5 h-3.5"></i> لم يسجل بعد
+                    </span>`;
+                }
+
+                const rescueBtnHtml = person.status === 'help'
+                    ? `<button onclick="window.markAsSafe('${person.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-extrabold transition cursor-pointer">تم الإنقاذ</button>`
+                    : '';
+
+                tr.className = rowClass;
+                tr.innerHTML = `
+                    <td class="py-3.5 px-4 font-mono font-black text-slate-900 text-xs whitespace-nowrap" dir="ltr">${person.id}</td>
+                    <td class="py-3.5 px-4 font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(person.name)}</td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">${badgeHtml}</td>
+                    <td class="py-3.5 px-4 text-xs font-semibold text-slate-600 max-w-xs truncate">${escapeHtml(person.note || '—')}</td>
+                    <td class="py-3.5 px-4 text-xs font-bold text-slate-500 whitespace-nowrap">${formatTime(person.updatedAt)}</td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <div class="flex items-center justify-center gap-1.5">
+                            ${rescueBtnHtml}
+                            <button onclick="window.openQrModal('${person.id}')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer">
+                                <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> عرض QR
+                            </button>
+                            <button onclick="window.deletePerson('${person.id}')" title="حذف السجل" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            lucide.createIcons();
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Generate random code like EMP-4821
+        function generateCode() {
+            const num = Math.floor(1000 + Math.random() * 9000);
+            return `EMP-${num}`;
+        }
+
+        // Add New Person Form
+        document.getElementById('add-person-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nameInput = document.getElementById('new-person-name');
+            const codeInput = document.getElementById('new-person-code');
+            const name = nameInput.value.trim();
+            const code = (codeInput.value.trim() || generateCode()).toUpperCase();
+
+            if (!name) return;
+
+            const record = {
+                id: code,
+                name: name,
+                status: 'pending',
+                note: '',
+                updatedAt: new Date().toISOString()
+            };
+
+            try {
+                if (db && currentUser) {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'evacuation_records', code);
+                    await setDoc(ref, record, { merge: true });
+                } else {
+                    records.push(record);
+                    renderDashboard();
+                }
+                nameInput.value = '';
+                codeInput.value = '';
+                showToast(`تمت إضافة ${name} بالكود ${code}`, 'success');
+            } catch (err) {
+                console.error('Error adding person:', err);
+                showToast('حدث خطأ أثناء إضافة الشخص', 'error');
+            }
+        });
+
+        // Mark Help Case as Safe (Rescued)
+        window.markAsSafe = async function(code) {
+            try {
+                if (db && currentUser) {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'evacuation_records', code);
+                    await updateDoc(ref, {
+                        status: 'safe',
+                        updatedAt: new Date().toISOString()
+                    });
+                } else {
+                    const found = records.find(r => r.id === code);
+                    if (found) found.status = 'safe';
+                    renderDashboard();
+                }
+                showToast(`تم تحويل الحالة (${code}) إلى بصحة جيدة`, 'success');
+            } catch (err) {
+                console.error('Error updating status:', err);
+                showToast('تعذر تحديث الحالة', 'error');
+            }
+        };
+
+        // Delete Person
+        window.deletePerson = async function(code) {
+            try {
+                if (db && currentUser) {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'evacuation_records', code);
+                    await deleteDoc(ref);
+                } else {
+                    records = records.filter(r => r.id !== code);
+                    renderDashboard();
+                }
+                showToast(`تم حذف السجل (${code})`, 'warning');
+            } catch (err) {
+                console.error('Error deleting record:', err);
+                showToast('تعذر حذف السجل', 'error');
+            }
+        };
+
+        // Search & Filter Listeners
+        document.getElementById('search-input').addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            renderDashboard();
+        });
+
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentFilter = btn.dataset.filter;
+                document.querySelectorAll('.filter-btn').forEach(b => {
+                    b.classList.remove('bg-slate-900', 'text-white');
+                });
+                btn.classList.add('bg-slate-900', 'text-white');
+                renderDashboard();
+            });
+        });
+
+        // QR Code Modal Logic
+        const qrModal = document.getElementById('qr-modal');
+        const qrContainer = document.getElementById('qrcode-container');
+        let currentQrCode = '';
+
+        window.openQrModal = function(code) {
+            const person = records.find(r => r.id === code);
+            if (!person) return;
+            currentQrCode = code;
+
+            const baseUrl = individualBaseUrlInput.value.trim() || `${window.location.origin}${window.location.pathname}`;
+            const separator = baseUrl.includes('?') ? '&' : '?';
+            const fullUrl = `${baseUrl}${separator}id=${encodeURIComponent(code)}`;
+
+            document.getElementById('qr-modal-name').textContent = person.name;
+            document.getElementById('qr-modal-code').textContent = code;
+            document.getElementById('qr-modal-url').textContent = fullUrl;
+
+            qrContainer.innerHTML = '';
+            new QRCode(qrContainer, {
+                text: fullUrl,
+                width: 180,
+                height: 180,
+                colorDark: "#0f172a",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            qrModal.classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        document.getElementById('close-qr-modal').addEventListener('click', () => {
+            qrModal.classList.add('hidden');
+        });
+
+        document.getElementById('print-qr-btn').addEventListener('click', () => {
+            window.print();
+        });
+
+        document.getElementById('download-qr-btn').addEventListener('click', () => {
+            const canvas = qrContainer.querySelector('canvas');
+            const img = qrContainer.querySelector('img');
+            let dataUrl = '';
+            if (canvas) {
+                dataUrl = canvas.toDataURL('image/png');
+            } else if (img) {
+                dataUrl = img.src;
+            }
+            if (dataUrl) {
+                const a = document.createElement('a');
+                a.href = dataUrl;
+                a.download = `QR-${currentQrCode}.png`;
+                a.click();
+                showToast('تم تحميل صورة QR بنجاح', 'success');
+            }
+        });
+
+        // Export CSV Report (with UTF-8 BOM for Arabic Excel support)
+        document.getElementById('export-csv-btn').addEventListener('click', () => {
+            if (records.length === 0) {
+                showToast('لا توجد بيانات لتصديرها', 'warning');
+                return;
+            }
+            const statusText = { safe: 'بصحة جيدة', help: 'أحتاج للمساعدة', pending: 'لم يسجل بعد' };
+            const rows = [
+                ['الكود', 'الاسم', 'الحالة', 'الموقع / الملاحظة', 'وقت التحديث']
+            ];
+            records.forEach(r => {
+                rows.push([
+                    r.id,
+                    r.name,
+                    statusText[r.status] || 'لم يسجل بعد',
+                    (r.note || '').replace(/\n/g, ' '),
+                    formatTime(r.updatedAt)
+                ]);
+            });
+            const csvContent = '\uFEFF' + rows.map(row => row.map(val => `"${String(val).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `تقرير-الإخلاء-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('تم تصدير تقرير CSV بنجاح', 'success');
+        });
+
+        // Reset All Statuses Modal
+        const resetModal = document.getElementById('reset-modal');
+        document.getElementById('open-reset-modal-btn').addEventListener('click', () => {
+            resetModal.classList.remove('hidden');
+        });
+        document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+            resetModal.classList.add('hidden');
+        });
+        document.getElementById('confirm-reset-btn').addEventListener('click', async () => {
+            resetModal.classList.add('hidden');
+            try {
+                if (db && currentUser) {
+                    const promises = records.map(r => {
+                        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'evacuation_records', r.id);
+                        return updateDoc(ref, {
+                            status: 'pending',
+                            note: '',
+                            updatedAt: ''
+                        });
+                    });
+                    await Promise.all(promises);
+                } else {
+                    records.forEach(r => {
+                        r.status = 'pending';
+                        r.note = '';
+                        r.updatedAt = '';
+                    });
+                    renderDashboard();
+                }
+                showToast('تم تصفير جميع الحالات لبدء تجربة جديدة', 'success');
+            } catch (err) {
+                console.error('Error resetting records:', err);
+                showToast('تعذر تصفير بعض الحالات', 'error');
+            }
+        });
+
+        // Initial Icon Render
+        lucide.createIcons();
+    </script>
+</body>
+</html>
